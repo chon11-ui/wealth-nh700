@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>상품 설명 시뮬레이터</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        .input-group label { font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.25rem; display: block; }
+        .input-group input, .input-group select { width: 100%; padding: 0.5rem; border: 1px solid #D1D5DB; border-radius: 0.375rem; text-align: right; }
+        .input-group input:focus, .input-group select:focus { outline: none; border-color: #10B981; ring: 2px solid #10B981; }
+        /* Custom Select alignment */
+        .input-group select { text-align: center; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 flex justify-center">
+
+<div id="root" class="w-full max-w-2xl"></div>
+
+<script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // Unit Premium Data (Per 10 million KRW Death Benefit)
+    const PREMIUM_TABLE = {
+        male: {
+            15: 113600, 20: 123000, 25: 133000, 30: 143700, 35: 155000,
+            40: 166600, 45: 178100, 50: 188300, 55: 196000, 60: 200600, 62: 201800
+        },
+        female: {
+            15: 105300, 20: 114000, 25: 123600, 30: 134000, 35: 145200,
+            40: 157300, 45: 169800, 50: 182200, 55: 192800, 60: 198800, 
+            65: 200100, 67: 200200
+        }
+    };
+
+    const App = () => {
+        // State for inputs
+        const [gender, setGender] = useState('male');
+        const [age, setAge] = useState(40);
+        const [monthlyPremium, setMonthlyPremium] = useState(500000); // 월납보험료
+        const [deathBenefit, setDeathBenefit] = useState(0); // 사망보험금 (Calculated)
+        
+        // Effect: Calculate Death Benefit automatically when Premium, Gender, or Age changes
+        useEffect(() => {
+            const unitPremium = PREMIUM_TABLE[gender][age];
+            if (unitPremium && monthlyPremium > 0) {
+                // Formula: (Monthly Premium / Unit Premium) * 10,000,000
+                const calculatedBenefit = Math.floor((monthlyPremium / unitPremium) * 10000000);
+                setDeathBenefit(calculatedBenefit);
+            } else {
+                setDeathBenefit(0);
+            }
+        }, [monthlyPremium, gender, age]);
+
+        // Formatter function for KRW
+        const formatCurrency = (value) => {
+            return new Intl.NumberFormat('ko-KR').format(value);
+        };
+
+        // Parser to allow numbers only input
+        const handleNumberChange = (setter) => (e) => {
+            const value = e.target.value.replace(/[^0-9]/g, '');
+            setter(Number(value));
+        };
+
+        // Calculation Logic for Flow Table
+        const calculateData = () => {
+            const flowPoints = [
+                { year: 5, rate: 0.60 },   // 60%
+                { year: 7, rate: 1.00 },   // 100%
+                { year: 10, rate: 1.076 }, // 107.6%
+                { year: 20, rate: 1.087 }, // 108.7%
+                { year: 30, rate: 1.103 }  // 110.3%
+            ];
+
+            const rows = flowPoints.map(point => {
+                const totalPaid = monthlyPremium * 12 * point.year;
+                
+                // 목적자금 계산
+                const targetFund = totalPaid * point.rate;
+
+                // 가족보장 (사망보험금) 체증 로직
+                // 1년 경과시부터 매년 20% 체증
+                // 30년차의 경우: 1 + (0.2 * 30) = 1 + 6 = 7 (700%)
+                const increasedDeathBenefit = deathBenefit * (1 + (0.2 * point.year));
+
+                return {
+                    year: point.year,
+                    rateDisplay: (point.rate * 100).toFixed(1) + '%',
+                    targetFund: Math.floor(targetFund),
+                    deathBenefit: Math.floor(increasedDeathBenefit),
+                    benefitRatio: 100 + (point.year * 20)
+                };
+            });
+
+            return { rows };
+        };
+
+        const { rows } = calculateData();
+        const availableAges = Object.keys(PREMIUM_TABLE[gender]).map(Number).sort((a, b) => a - b);
+
+        return (
+            <div className="bg-white shadow-xl rounded-lg overflow-hidden border border-gray-200">
+                {/* Header */}
+                <div className="bg-emerald-600 p-4 text-white">
+                    <h1 className="text-xl font-bold text-center">상품 설명 시뮬레이터</h1>
+                    <p className="text-center text-emerald-100 text-sm mt-1">고객 맞춤형 재무 설계 예시</p>
+                </div>
+
+                {/* Input Section */}
+                <div className="p-6 bg-gray-50 border-b border-gray-200 space-y-4">
+                    
+                    {/* Gender & Age Selection */}
+                    <div className="flex space-x-4">
+                        <div className="w-1/2">
+                             <label className="text-sm font-medium text-gray-700 mb-1 block">성별</label>
+                             <div className="flex rounded-md shadow-sm" role="group">
+                                <button 
+                                    type="button" 
+                                    onClick={() => setGender('male')}
+                                    className={`w-full py-2 text-sm font-medium rounded-l-lg border ${gender === 'male' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}
+                                >
+                                    남성
+                                </button>
+                                <button 
+                                    type="button" 
+                                    onClick={() => setGender('female')}
+                                    className={`w-full py-2 text-sm font-medium rounded-r-lg border ${gender === 'female' ? 'bg-red-500 text-white border-red-500' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}
+                                >
+                                    여성
+                                </button>
+                            </div>
+                        </div>
+                        <div className="w-1/2 input-group">
+                            <label>나이 (세)</label>
+                            <select value={age} onChange={(e) => setAge(Number(e.target.value))}>
+                                {availableAges.map(a => (
+                                    <option key={a} value={a}>{a}세</option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Premium Input */}
+                    <div className="input-group">
+                        <label>월납 보험료 (원)</label>
+                        <input 
+                            type="text" 
+                            value={formatCurrency(monthlyPremium)} 
+                            onChange={handleNumberChange(setMonthlyPremium)}
+                            className="font-bold text-emerald-700 text-lg bg-emerald-50 focus:bg-white transition-colors"
+                        />
+                    </div>
+
+                    {/* Calculated Death Benefit (Read Only) */}
+                    <div className="input-group relative">
+                        <label>기본 사망 보험금 (자동 계산)</label>
+                        <input 
+                            type="text" 
+                            value={formatCurrency(deathBenefit)} 
+                            readOnly
+                            className="bg-gray-100 text-gray-600 font-bold"
+                        />
+                        <p className="text-xs text-blue-500 mt-1">
+                            * {age}세 {gender === 'male' ? '남성' : '여성'} 기준 1,000만원당 보험료 {formatCurrency(PREMIUM_TABLE[gender][age])}원 적용
+                        </p>
+                    </div>
+                </div>
+
+                {/* Main Table Flow */}
+                <div className="p-6">
+                    <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center">
+                        <span className="w-2 h-8 bg-emerald-500 mr-2 rounded"></span>
+                        목적자금 및 보장 플랜 (FLOW)
+                    </h3>
+                    
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm text-left text-gray-700">
+                            <thead className="text-xs text-gray-700 uppercase bg-gray-100 border-b-2 border-gray-300">
+                                <tr>
+                                    <th className="px-3 py-3 text-center w-1/6">경과년수</th>
+                                    <th className="px-3 py-3 text-center w-1/6">환급률</th>
+                                    <th className="px-3 py-3 text-right w-1/3">목적자금 (예시)</th>
+                                    <th className="px-3 py-3 text-right w-1/3">가족보장 (사망금)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.map((row, index) => (
+                                    <tr key={index} className={`border-b hover:bg-gray-50 ${row.year === 30 ? 'bg-emerald-50' : 'bg-white'}`}>
+                                        <td className="px-3 py-4 text-center font-bold text-gray-900">{row.year}년</td>
+                                        <td className="px-3 py-4 text-center text-gray-500">{row.rateDisplay}</td>
+                                        <td className="px-3 py-4 text-right font-medium text-blue-600">
+                                            {formatCurrency(row.targetFund)} 원
+                                        </td>
+                                        <td className="px-3 py-4 text-right font-medium text-red-600">
+                                            {formatCurrency(row.deathBenefit)} 원
+                                            <div className="text-[10px] text-red-400 font-normal">
+                                                (원금의 {row.benefitRatio}%)
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div className="mt-4 text-xs text-gray-500 bg-gray-50 p-3 rounded">
+                        <p className="mb-1">💡 <strong>가족보장 로직:</strong> 1년 경과 시점부터 매년 가입금액의 20%씩 체증되어 보장됩니다. (30년 시점 700%)</p>
+                        <p>💡 <strong>목적자금 로직:</strong> 납입기간 및 경과기간에 따라 설정된 환급률을 적용한 예시 금액입니다.</p>
+                    </div>
+                </div>
+
+                {/* Disclaimer Footer */}
+                <div className="bg-gray-800 text-gray-400 p-3 text-[10px] text-center">
+                    <p>※ 본 자료는 FC 교육 및 참고용으로 제작되었으며, 실제 상품 내용과 다를 수 있습니다.</p>
+                    <p>※ 고객 제시용 법적 효력이 없으며, 반드시 공식 상품설명서 및 약관을 참조하시기 바랍니다.</p>
+                </div>
+            </div>
+        );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+</script>
+
+</body>
+</html>
